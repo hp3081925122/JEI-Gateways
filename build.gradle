@@ -90,10 +90,10 @@ dependencies {
     implementation "dev.shadowsoffire:Placebo:${placebo_version}"
     implementation "dev.shadowsoffire:ApothicAttributes:${apothic_attributes_version}"
 
-    compileOnly "mezz.jei:jei-${minecraft_version}-common:${jei_version}"
     compileOnly "mezz.jei:jei-${minecraft_version}-common-api:${jei_version}"
     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
     runtimeOnly "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
+    implementation "org.hp.hpslib:hpslib:${hpslib_version}"
 }
 
 def generateModMetadata = tasks.register('generateModMetadata', ProcessResources) {
@@ -107,6 +107,7 @@ def generateModMetadata = tasks.register('generateModMetadata', ProcessResources
             placebo_version_range  : placebo_version_range,
             apothic_attributes_version_range: apothic_attributes_version_range,
             jei_version_range      : jei_version_range,
+            hpslib_version_range   : hpslib_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,

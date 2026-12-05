@@ -13,3 +13,10 @@ plugins {
 }
 
 rootProject.name = 'jei-gateways'
+
+// 关联本地 HPSlib Composite Build，开发期直接复用共用 JEI 适配层。
+includeBuild('../../../../HPSlib/1201-forge-HPSlib') {
+    dependencySubstitution {
+        substitute module('org.hp.hpslib:hpslib') using project(':')
+    }
+}

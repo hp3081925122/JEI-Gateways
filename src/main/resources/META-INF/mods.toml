@@ -24,4 +24,16 @@ versionRange = "${minecraft_version_range}"
 ordering = "NONE"
 side = "BOTH"
 
+[[dependencies."${mod_id}"]]
+modId = "jei"
+mandatory = true
+versionRange = "${jei_version_range}"
+ordering = "AFTER"
+side = "CLIENT"
 
+[[dependencies."${mod_id}"]]
+modId = "hpslib"
+mandatory = true
+versionRange = "${hpslib_version_range}"
+ordering = "AFTER"
+side = "CLIENT"

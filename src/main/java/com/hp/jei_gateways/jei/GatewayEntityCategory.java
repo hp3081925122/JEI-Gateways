@@ -2,16 +2,16 @@ package com.hp.jei_gateways.jei;
 
 import com.hp.jei_gateways.JeiGateways;
 import com.hp.jei_gateways.gateway.GatewayEntityRecipe;
+import com.mojang.blaze3d.systems.RenderSystem;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
-import mezz.jei.api.gui.drawable.IDrawable;
+import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.ingredient.IRecipeSlotDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
+import mezz.jei.api.gui.widgets.IRecipeExtrasBuilder;
 import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.recipe.IFocusGroup;
 import mezz.jei.api.recipe.RecipeIngredientRole;
-import mezz.jei.api.recipe.RecipeType;
-import mezz.jei.api.recipe.category.IRecipeCategory;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -19,11 +19,23 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import org.hp.hpslib.jei.compat.AbstractJeiCategory;
+import org.hp.hpslib.jei.compat.JeiRecipeKey;
+import org.hp.hpslib.jei.compat.JeiSlotCompat;
+import org.hp.hpslib.jei.widget.ScrollableSlotPanelWidget;
+import org.hp.hpslib.jei.widget.SlotPlacement;
+import org.hp.hpslib.layout.JeiLayout;
+import org.hp.hpslib.render.PanelRenderer;
+import org.hp.hpslib.render.TextWrapUtil;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
-public class GatewayEntityCategory implements IRecipeCategory<GatewayEntityRecipe> {
-    public static final RecipeType<GatewayEntityRecipe> TYPE = RecipeType.create(JeiGateways.MODID, "gateway_entities", GatewayEntityRecipe.class);
+// JEI 配方界面类别：展示 Gateway 实体珍珠每波包含的刷怪蛋与波次修饰符。
+public class GatewayEntityCategory extends AbstractJeiCategory<GatewayEntityRecipe> {
+    public static final JeiRecipeKey<GatewayEntityRecipe> RECIPE_KEY =
+            JeiRecipeKey.create(JeiGateways.MODID, "gateway_entities", GatewayEntityRecipe.class);
 
     private static final int WIDTH = 200;
     private static final int HEIGHT = 200;
@@ -62,20 +74,12 @@ public class GatewayEntityCategory implements IRecipeCategory<GatewayEntityRecip
     private static final int CONTENT_BOTTOM_PADDING = 8;
     private static final int CONTENT_TEXT_WIDTH = CONTENT_WIDTH - 16 - INNER_PADDING_X - CONTENT_TEXT_X - 4;
 
-    private final IDrawable icon;
-
     public GatewayEntityCategory(IGuiHelper guiHelper, ItemStack iconStack) {
-        this.icon = guiHelper.createDrawableIngredient(VanillaTypes.ITEM_STACK, iconStack);
-    }
-
-    @Override
-    public RecipeType<GatewayEntityRecipe> getRecipeType() {
-        return TYPE;
-    }
-
-    @Override
-    public Component getTitle() {
-        return Component.translatable("jei.jei_gateways.gateway_entities");
+        super(
+                RECIPE_KEY,
+                Component.translatable("jei.jei_gateways.gateway_entities"),
+                guiHelper.createDrawableIngredient(VanillaTypes.ITEM_STACK, iconStack)
+        );
     }
 
     @Override
@@ -85,41 +89,40 @@ public class GatewayEntityCategory implements IRecipeCategory<GatewayEntityRecip
 
     @Override
     public int getHeight() {
-        return GatewayJeiLayout.fitHeight(HEIGHT, MIN_HEIGHT);
+        return JeiLayout.fitHeight(HEIGHT, MIN_HEIGHT);
     }
 
     @Override
-    public IDrawable getIcon() {
-        return icon;
+    protected ResourceLocation getRecipeId(GatewayEntityRecipe recipe) {
+        return ResourceLocation.fromNamespaceAndPath(
+                JeiGateways.MODID,
+                recipe.gatewayId().getNamespace() + "/" + recipe.gatewayId().getPath() + "/wave_" + recipe.waveLevel()
+        );
     }
 
     @Override
     public void setRecipe(IRecipeLayoutBuilder builder, GatewayEntityRecipe recipe, IFocusGroup focuses) {
-        builder.addSlot(RecipeIngredientRole.RENDER_ONLY, HEADER_BOX_X + HEADER_SLOT_X, HEADER_BOX_Y + HEADER_SLOT_Y)
-                .addItemStack(recipe.pearl())
-                .setStandardSlotBackground()
-                .setSlotName("pearl")
-                .addTooltipCallback((slot, tooltip) -> addPearlTooltip(recipe, tooltip));
+        JeiSlotCompat.addItem(
+                builder.addSlot(RecipeIngredientRole.RENDER_ONLY, HEADER_BOX_X + HEADER_SLOT_X, HEADER_BOX_Y + HEADER_SLOT_Y)
+                        .setStandardSlotBackground()
+                        .setSlotName("pearl"),
+                recipe.pearl()
+        ).addRichTooltipCallback((slot, tooltip) -> addPearlTooltip(recipe, tooltip));
 
         for (GatewayEntityRecipe.LinkedEntity entity : recipe.waveEntities()) {
-            builder.addSlot(RecipeIngredientRole.RENDER_ONLY, CONTENT_X + INNER_PADDING_X, CONTENT_Y + EGG_GRID_Y)
-                    .addItemStack(entity.spawnEgg())
-                    .setStandardSlotBackground()
-                    .addTooltipCallback((slot, tooltip) -> addWaveEntityTooltip(entity, tooltip));
+            JeiSlotCompat.addItem(
+                    builder.addSlot(RecipeIngredientRole.RENDER_ONLY, CONTENT_X + INNER_PADDING_X, CONTENT_Y + EGG_GRID_Y)
+                            .setStandardSlotBackground(),
+                    entity.spawnEgg()
+            ).addRichTooltipCallback((slot, tooltip) -> addWaveEntityTooltip(entity, tooltip));
         }
 
-        builder.addInvisibleIngredients(RecipeIngredientRole.INPUT).addItemStack(recipe.pearl());
-        builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).addItemStack(recipe.pearl());
-
-        List<ItemStack> spawnEggs = recipe.spawnEggs();
-        if (!spawnEggs.isEmpty()) {
-            builder.addInvisibleIngredients(RecipeIngredientRole.INPUT).addItemStacks(spawnEggs);
-            builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).addItemStacks(spawnEggs);
-        }
-        if (!recipe.relatedItems().isEmpty()) {
-            builder.addInvisibleIngredients(RecipeIngredientRole.INPUT).addItemStacks(recipe.relatedItems());
-            builder.addInvisibleIngredients(RecipeIngredientRole.OUTPUT).addItemStacks(recipe.relatedItems());
-        }
+        JeiSlotCompat.addInvisibleItem(builder, RecipeIngredientRole.INPUT, recipe.pearl());
+        JeiSlotCompat.addInvisibleItem(builder, RecipeIngredientRole.OUTPUT, recipe.pearl());
+        JeiSlotCompat.addInvisibleItems(builder, RecipeIngredientRole.INPUT, recipe.spawnEggs());
+        JeiSlotCompat.addInvisibleItems(builder, RecipeIngredientRole.OUTPUT, recipe.spawnEggs());
+        JeiSlotCompat.addInvisibleItems(builder, RecipeIngredientRole.INPUT, recipe.relatedItems());
+        JeiSlotCompat.addInvisibleItems(builder, RecipeIngredientRole.OUTPUT, recipe.relatedItems());
     }
 
     @Override
@@ -128,34 +131,50 @@ public class GatewayEntityCategory implements IRecipeCategory<GatewayEntityRecip
     }
 
     @Override
-    public void createRecipeExtras(mezz.jei.api.gui.widgets.IRecipeExtrasBuilder builder, GatewayEntityRecipe recipe, IFocusGroup focuses) {
-        List<IRecipeSlotDrawable> eggSlots = builder.getRecipeSlots().getSlots().stream()
-                .filter(slot -> !"pearl".equals(slot.getSlotName().orElse("")))
-                .toList();
+    public void createRecipeExtras(IRecipeExtrasBuilder builder, GatewayEntityRecipe recipe, IFocusGroup focuses) {
+        List<IRecipeSlotDrawable> eggSlots = JeiSlotCompat.collectSlotsExcludingNames(builder, Set.of("pearl"));
+        List<SlotPlacement> placements = new ArrayList<>(eggSlots.size());
+        for (int index = 0; index < eggSlots.size(); index++) {
+            int x = INNER_PADDING_X + (index % EGG_GRID_COLUMNS) * SLOT_SPACING + 1;
+            int y = EGG_GRID_Y + (index / EGG_GRID_COLUMNS) * SLOT_SPACING + 1;
+            placements.add(new SlotPlacement(x, y));
+        }
         int contentHeight = getHeight() - CONTENT_Y - CONTENT_BOTTOM_MARGIN;
-        GatewayEntityScrollWidget widget = new GatewayEntityScrollWidget(recipe, CONTENT_X, CONTENT_Y, CONTENT_WIDTH, contentHeight, eggSlots);
-        builder.addSlottedWidget(widget, eggSlots);
-        builder.addInputHandler(widget);
-    }
-
-    @Override
-    public ResourceLocation getRegistryName(GatewayEntityRecipe recipe) {
-        return ResourceLocation.fromNamespaceAndPath(JeiGateways.MODID, recipe.gatewayId().getNamespace() + "/" + recipe.gatewayId().getPath() + "/wave_" + recipe.waveLevel());
+        ScrollableSlotPanelWidget.builder(CONTENT_X, CONTENT_Y, CONTENT_WIDTH, contentHeight)
+                .contentHeight(getContentHeight(recipe))
+                .slots(eggSlots, placements)
+                .contentDrawer((guiGraphics, visibleTop, visibleBottom) -> {
+                    RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+                    drawScrollableContents(recipe, guiGraphics, 0, 0);
+                    RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+                })
+                .build()
+                .register(builder, eggSlots);
     }
 
     private static void drawFixedHeader(GatewayEntityRecipe recipe, GuiGraphics guiGraphics, int x, int y, int width) {
         Font font = Minecraft.getInstance().font;
-        drawPanel(guiGraphics, x, y, width, HEADER_BOX_HEIGHT);
+        PanelRenderer.drawPanel(guiGraphics, x, y, width, HEADER_BOX_HEIGHT);
         int textX = x + HEADER_TEXT_X;
-        int nameLines = JeiTextUtil.drawWrapped(guiGraphics, font, Component.translatable("jei.jei_gateways.name", recipe.pearl().getHoverName()), textX, y + HEADER_NAME_Y, HEADER_TEXT_MAX_WIDTH, HEADER_LINE_HEIGHT, 0xFF1F1F1F, HEADER_MAX_LINES);
+        int nameLines = TextWrapUtil.drawWrapped(
+                guiGraphics,
+                font,
+                Component.translatable("jei.jei_gateways.name", recipe.pearl().getHoverName()),
+                textX,
+                y + HEADER_NAME_Y,
+                HEADER_TEXT_MAX_WIDTH,
+                HEADER_LINE_HEIGHT,
+                0xFF1F1F1F,
+                HEADER_MAX_LINES
+        );
         if (recipe.pearlTooltipText() != null) {
             int tooltipY = HEADER_NAME_Y + nameLines * HEADER_LINE_HEIGHT + HEADER_TOOLTIP_GAP;
             int tooltipLines = (HEADER_BOX_HEIGHT - HEADER_BOTTOM_PADDING - tooltipY) / HEADER_LINE_HEIGHT;
-            JeiTextUtil.drawWrapped(guiGraphics, font, recipe.pearlTooltipText(), textX, y + tooltipY, HEADER_TEXT_MAX_WIDTH, HEADER_LINE_HEIGHT, 0xFF4A4A4A, tooltipLines);
+            TextWrapUtil.drawWrapped(guiGraphics, font, recipe.pearlTooltipText(), textX, y + tooltipY, HEADER_TEXT_MAX_WIDTH, HEADER_LINE_HEIGHT, 0xFF4A4A4A, tooltipLines);
         }
     }
 
-    static void drawScrollableContents(GatewayEntityRecipe recipe, GuiGraphics guiGraphics, int x, int y) {
+    private static void drawScrollableContents(GatewayEntityRecipe recipe, GuiGraphics guiGraphics, int x, int y) {
         Font font = Minecraft.getInstance().font;
         int contentX = x + INNER_PADDING_X + CONTENT_TEXT_X;
         guiGraphics.drawString(font, Component.translatable("jei.jei_gateways.wave_level", recipe.waveLevel(), recipe.waveCount()), contentX, y + WAVE_LEVEL_Y, 0xFF1F1F1F, false);
@@ -170,12 +189,12 @@ public class GatewayEntityCategory implements IRecipeCategory<GatewayEntityRecip
             return;
         }
         for (Component modifier : recipe.waveModifiers()) {
-            int modifierLines = JeiTextUtil.drawWrapped(guiGraphics, font, modifier, contentX, lineY, CONTENT_TEXT_WIDTH, MODIFIER_LINE_HEIGHT, 0xFF5D5DFF, Integer.MAX_VALUE);
+            int modifierLines = TextWrapUtil.drawWrapped(guiGraphics, font, modifier, contentX, lineY, CONTENT_TEXT_WIDTH, MODIFIER_LINE_HEIGHT, 0xFF5D5DFF, Integer.MAX_VALUE);
             lineY += modifierLines * MODIFIER_LINE_HEIGHT;
         }
     }
 
-    private static void addPearlTooltip(GatewayEntityRecipe recipe, List<Component> tooltip) {
+    private static void addPearlTooltip(GatewayEntityRecipe recipe, ITooltipBuilder tooltip) {
         tooltip.add(Component.translatable("jei.jei_gateways.name", recipe.pearl().getHoverName()).withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("jei.jei_gateways.wave_level", recipe.waveLevel(), recipe.waveCount()).withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("jei.jei_gateways.entity_count", recipe.entityCount()).withStyle(ChatFormatting.GRAY));
@@ -184,7 +203,7 @@ public class GatewayEntityCategory implements IRecipeCategory<GatewayEntityRecip
         }
     }
 
-    private static void addWaveEntityTooltip(GatewayEntityRecipe.LinkedEntity entity, List<Component> tooltip) {
+    private static void addWaveEntityTooltip(GatewayEntityRecipe.LinkedEntity entity, ITooltipBuilder tooltip) {
         tooltip.add(entity.displayName().copy().withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("jei.jei_gateways.entity_stack_count", entity.count()).withStyle(ChatFormatting.GRAY));
         for (Component modifier : entity.modifiers()) {
@@ -192,27 +211,7 @@ public class GatewayEntityCategory implements IRecipeCategory<GatewayEntityRecip
         }
     }
 
-    static int getEggGridX() {
-        return INNER_PADDING_X;
-    }
-
-    static int getEggGridY() {
-        return EGG_GRID_Y;
-    }
-
-    static int getEggGridColumns() {
-        return EGG_GRID_COLUMNS;
-    }
-
-    static int getSlotSpacing() {
-        return SLOT_SPACING;
-    }
-
-    static int getContentWidth() {
-        return CONTENT_WIDTH;
-    }
-
-    static int getContentHeight(GatewayEntityRecipe recipe) {
+    private static int getContentHeight(GatewayEntityRecipe recipe) {
         int modifierLines = Math.max(1, getModifierLineCount(recipe));
         return getModifierStartY(recipe) + MODIFIER_LABEL_OFFSET + modifierLines * MODIFIER_LINE_HEIGHT + CONTENT_BOTTOM_PADDING;
     }
@@ -220,20 +219,12 @@ public class GatewayEntityCategory implements IRecipeCategory<GatewayEntityRecip
     private static int getModifierLineCount(GatewayEntityRecipe recipe) {
         Font font = Minecraft.getInstance().font;
         return recipe.waveModifiers().stream()
-                .mapToInt(modifier -> JeiTextUtil.lineCount(font, modifier, CONTENT_TEXT_WIDTH))
+                .mapToInt(modifier -> TextWrapUtil.lineCount(font, modifier, CONTENT_TEXT_WIDTH))
                 .sum();
     }
 
-    static int getModifierStartY(GatewayEntityRecipe recipe) {
+    private static int getModifierStartY(GatewayEntityRecipe recipe) {
         int rows = Math.max(1, (recipe.waveEntities().size() + EGG_GRID_COLUMNS - 1) / EGG_GRID_COLUMNS);
         return EGG_GRID_Y + rows * SLOT_SPACING + 4;
-    }
-
-    static void drawPanel(GuiGraphics guiGraphics, int x, int y, int width, int height) {
-        guiGraphics.fill(x, y, x + width, y + height, 0xFFE3E3E3);
-        guiGraphics.fill(x, y, x + width, y + 1, 0xFFF8F8F8);
-        guiGraphics.fill(x, y, x + 1, y + height, 0xFFF8F8F8);
-        guiGraphics.fill(x + width - 1, y, x + width, y + height, 0xFF8A8A8A);
-        guiGraphics.fill(x, y + height - 1, x + width, y + height, 0xFF8A8A8A);
     }
 }

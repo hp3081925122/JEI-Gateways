@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.hp.jei_gateways.JeiGateways;
 import dev.shadowsoffire.gateways.GatewayObjects;
 import dev.shadowsoffire.gateways.gate.Gateway;
 import dev.shadowsoffire.gateways.gate.Reward;
@@ -387,13 +388,19 @@ public final class GatewayEntityCache {
         }
     }
 
+    // 仅在存在集成服务端时读取数据包资源；客户端资源管理器只包含前端资产，绝不应用于扫描战利品表与传送门数据。
     private static ResourceManager resolveResourceManager() {
         Minecraft minecraft = Minecraft.getInstance();
         MinecraftServer singleplayerServer = minecraft.getSingleplayerServer();
         if (singleplayerServer != null) {
-            return singleplayerServer.getResourceManager();
+            ResourceManager serverResources = singleplayerServer.getResourceManager();
+            if (serverResources != null) {
+                JeiGateways.LOGGER.debug("Using integrated server ResourceManager for gateway datapack lookups.");
+                return serverResources;
+            }
         }
-        return minecraft.getResourceManager();
+        JeiGateways.LOGGER.debug("Integrated server ResourceManager unavailable; using ResourceManager.Empty.INSTANCE instead of client asset resources.");
+        return ResourceManager.Empty.INSTANCE;
     }
 
     private static String fileName(String path) {

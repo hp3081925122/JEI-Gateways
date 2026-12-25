@@ -4,6 +4,7 @@ import com.hp.jei_gateways.JeiGateways;
 import com.hp.jei_gateways.gateway.GatewayEntityCache;
 import com.hp.jei_gateways.gateway.GatewayLootCache;
 import com.hp.jei_gateways.jei.JeiGatewaysPlugin;
+import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -17,6 +18,12 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onRecipesReceived(RecipesReceivedEvent event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        JeiGateways.LOGGER.debug(
+                "Rebuilding gateway caches on RecipesReceivedEvent. levelPresent={}, integratedServerPresent={}",
+                minecraft.level != null,
+                minecraft.getSingleplayerServer() != null
+        );
         GatewayEntityCache.rebuild();
         GatewayLootCache.rebuild();
         JeiGatewaysPlugin.refreshRuntimeRecipes();
@@ -24,7 +31,19 @@ public final class ClientEvents {
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
-        GatewayEntityCache.clear();
-        GatewayLootCache.clear();
+        runOnClientThread(() -> {
+            JeiGateways.LOGGER.debug("Clearing gateway caches on ServerStoppedEvent.");
+            GatewayEntityCache.clear();
+            GatewayLootCache.clear();
+        });
+    }
+
+    private static void runOnClientThread(Runnable action) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.isSameThread()) {
+            action.run();
+        } else {
+            minecraft.execute(action);
+        }
     }
 }
